@@ -14,6 +14,11 @@
 - added xiao.t.test to pairwise.ext.t.test
 - changed selection of random permutations leading to a 3 to 4 fold speed-up
 - corrected documentation of mi.wilcox.test as reported by yunfeixing
+- now use <= and >= instead of < and > in perm.t.test for computing permutation 
+  p values, which makes the tests a little bit more conservative
+- perm.t.test can use combinations instead of permutations
+- perm.t.test now in addition computes confidence intervals by inverting the 
+  permutation test as requested by Adrian Olszewski and by studentization
 
 
 ###########################################################

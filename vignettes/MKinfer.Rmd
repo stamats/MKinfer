@@ -335,9 +335,12 @@ One and two sample permutation t-tests with equal [@Efron1993] or unequal
 variances [@Janssen1997] in the two sample case.
 
 ```{r}
-perm.t.test(1:10, y = c(7:20)) # without permutation: P = .00001855
-## permutation confidence interval sensitive to outlier!
-perm.t.test(1:10, y = c(7:20, 200)) # without permutation: P = .1245
+perm.t.test(1:10, y = c(7:20), conf.type = "all") 
+perm.t.test(1:10, y = c(7:20, 200), conf.type = "pivot") 
+perm.t.test(1:10, y = c(7:20, 200), conf.type = "exact") 
+perm.t.test(1:10, y = c(7:20, 200), conf.type = "stud") 
+## contradiction between p value and confidence interval!
+perm.t.test(1:10, y = c(7:20, 200), conf.type = "perc") 
 
 ## Traditional interface
 with(mtcars, perm.t.test(mpg[am == 0], mpg[am == 1]))
