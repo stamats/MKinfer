@@ -3,6 +3,14 @@
 ###############################################################################
 
 ###########################################################
+## Development version
+###########################################################
+- corrected Monte Carlo permutation p values in perm.t.test to include the
+  observed allocation, while retaining exact proportions when all allocations
+  are enumerated; the print method now recognizes exhaustive runs when the
+  requested count equals the number of possible allocations
+
+###########################################################
 ## Version 1.4
 ###########################################################
 - added name of p adjust method to print method of class pw.htest

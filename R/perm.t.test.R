@@ -7,15 +7,18 @@ sample.perm <- function(x, k, nx = NULL, R, replace = FALSE, useCombn = FALSE){
     max.R <- try(npermutations(x, k = k, replace = replace), silent = TRUE)
   }
   if(inherits(max.R, "try-error")) max.R <- Inf
-  if(max.R < R){
-    if(useCombn){
-      message("The requested number of combinations (", R, ") is larger than ",
-              "the total number of possible combinations (", max.R, ").\n",
-              "Hence all possible combinations are computed.")
-    }else{
-      message("The requested number of permutations (", R, ") is larger than ",
-              "the total number of possible permutations (", max.R, ").\n",
-              "Hence all possible permutations are computed.")
+  exhaustive <- is.finite(max.R) && max.R <= R
+  if(exhaustive){
+    if(max.R < R){
+      if(useCombn){
+        message("The requested number of combinations (", R, ") is larger than ",
+                "the total number of possible combinations (", max.R, ").\n",
+                "Hence all possible combinations are computed.")
+      }else{
+        message("The requested number of permutations (", R, ") is larger than ",
+                "the total number of possible permutations (", max.R, ").\n",
+                "Hence all possible permutations are computed.")
+      }
     }
     if(useCombn){
       res1 <- combinations(x, k = nx, replace = replace)
@@ -27,6 +30,7 @@ sample.perm <- function(x, k, nx = NULL, R, replace = FALSE, useCombn = FALSE){
   }else{
     res <- permutations(x, k = k, replace = replace, nsample = R)
   }
+  attr(res, "exhaustive") <- exhaustive
   res
 }
 perm.t.test <- function (x, ...){ 
@@ -82,7 +86,9 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
     estimate <- setNames(mx, if (paired) "mean of the differences" else "mean of x")
     eff <- mx
     x.cent <- x - mx
-    X <- abs(x.cent)*sample.perm(c(-1,1), k = nx, R = R, replace = TRUE)
+    signs <- sample.perm(c(-1,1), k = nx, R = R, replace = TRUE)
+    exhaustive <- attr(signs, "exhaustive")
+    X <- abs(x.cent) * signs
     R.true <- nrow(X)
     MX <- rowMeans(X)
     VX <- rowSums((X-MX)^2)/(nx-1)
@@ -112,6 +118,7 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
     names(estimate) <- c("mean of x", "mean of y")
     z <- c(x, y)
     Z.perm <- sample.perm(seq_along(z), k = nx+ny, nx = nx, R = R, useCombn = useCombn)
+    exhaustive <- attr(Z.perm, "exhaustive")
     R.true <- nrow(Z.perm)
     Z <- matrix(z[Z.perm], nrow = R.true, ncol = nx + ny)
     R.true <- nrow(Z)
@@ -233,9 +240,14 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
     }
     return((a + b) / 2)
   }
+  get.perm.p <- function(n.extreme) {
+    if (exhaustive) n.extreme / R.true else (n.extreme + 1) / (R.true + 1)
+  }
   if (alternative == "less") {
     pval <- pt(tstat, df)
-    perm.pval <- max(mean(TSTAT <= tstat), 1/R.true)
+    n.extreme <- sum(TSTAT <= tstat)
+    perm.pval <- get.perm.p(n.extreme)
+    p.min <- !exhaustive && n.extreme == 0L
     cint <- c(-Inf, tstat + qt(conf.level, df))
     ## confidence interval
     if(conf.type == "pivot"){
@@ -273,7 +285,9 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
       rownames(perm.cint) <- c("pivot", "exact", "stud", "perc")
     }
   }else if(alternative == "greater") {
-    perm.pval <- max(mean(TSTAT >= tstat), 1/R.true)
+    n.extreme <- sum(TSTAT >= tstat)
+    perm.pval <- get.perm.p(n.extreme)
+    p.min <- !exhaustive && n.extreme == 0L
     pval <- pt(tstat, df, lower.tail = FALSE)
     cint <- c(tstat - qt(conf.level, df), Inf)
     ## confidence interval
@@ -315,9 +329,21 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
   }else{
     pval <- 2 * pt(-abs(tstat), df)
     if(symmetric)
-      perm.pval <- max(mean(abs(TSTAT) >= abs(tstat)), 1/R.true)
-    else
-      perm.pval <- max(2*min(mean(TSTAT <= tstat), mean(TSTAT > tstat)), 1/R.true)
+      n.extreme <- sum(abs(TSTAT) >= abs(tstat))
+    else {
+      n.lower <- sum(TSTAT <= tstat)
+      n.upper <- sum(TSTAT > tstat)
+      if (exhaustive) {
+        perm.pval <- 2 * min(n.lower, n.upper) / R.true
+      } else {
+        perm.pval <- min(1, 2 * min(n.lower + 1, n.upper + 1) / (R.true + 1))
+      }
+      p.min <- !exhaustive && min(n.lower, n.upper) == 0L
+    }
+    if(symmetric) {
+      perm.pval <- get.perm.p(n.extreme)
+      p.min <- !exhaustive && n.extreme == 0L
+    }
     alpha <- 1 - conf.level
     cint <- qt(1 - alpha/2, df)
     cint <- tstat + c(-cint, cint)
@@ -373,12 +399,13 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
   }
   rval <- list(statistic = tstat, parameter = df, p.value = pval, 
                perm.p.value = perm.pval, R = R, R.true = R.true, 
-               p.min = perm.pval == 1/R.true,
+               p.min = p.min,
                conf.int = cint, conf.type = conf.type, perm.conf.int = perm.cint,
                estimate = estimate, perm.estimate = perm.estimate, 
                null.value = mu, stderr = stderr, perm.stderr = perm.stderr,
                alternative = alternative, method = method, data.name = dname,
                perm.statistic = perm.statistic)
+  attr(rval, "permutations.exhaustive") <- exhaustive
   class(rval) <- c("perm.htest", "htest")
   rval
 }
@@ -414,7 +441,7 @@ print.perm.htest <- function (x, digits = getOption("digits"), prefix = "\t", ..
   out <- character()
   if (!is.null(x$perm.p.value)) {
     bfp <- format.pval(x$perm.p.value, digits = max(1L, digits - 3L))
-    if(x$R.true < x$R){
+    if(isTRUE(attr(x, "permutations.exhaustive"))){
       if(x$p.min){
         cat("(Exact) permutation p-value", if (substr(bfp, 1L, 1L) == "<") bfp else paste("<", bfp), "\n")
       }else{
@@ -435,7 +462,7 @@ print.perm.htest <- function (x, digits = getOption("digits"), prefix = "\t", ..
         "\n")
   }
   if (!is.null(x$perm.conf.int)) {
-    if(x$R.true < x$R){
+    if(isTRUE(attr(x, "permutations.exhaustive"))){
       if(x$conf.type == "all"){
         cat(format(100 * attr(x$perm.conf.int, "conf.level")), 
             " percent (exact) permutation confidence interval:\n", 
