@@ -82,7 +82,11 @@ perm.t.test.default <- function(x, y = NULL, alternative = c("two.sided", "less"
     estimate <- setNames(mx, if (paired) "mean of the differences" else "mean of x")
     eff <- mx
     x.cent <- x - mx
-    X <- abs(x.cent)*sample.perm(c(-1,1), k = nx, R = R, replace = TRUE)
+    S <- sample.perm(c(-1, 1), k = nx, R = R, replace = TRUE)
+    if (is.null(dim(S))) {
+      S <- matrix(S, nrow = 1L)
+    }
+    X <- sweep(S, 2L, abs(x.cent), "*")
     R.true <- nrow(X)
     MX <- rowMeans(X)
     VX <- rowSums((X-MX)^2)/(nx-1)
